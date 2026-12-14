@@ -1,5 +1,6 @@
 import { BigNumber } from '@ethersproject/bignumber';
 import type { Collection, CuratedCollectionsResponse, MetaData, Ownership, Vault, ProgressCallback, MintResult, ClaimResult, EmblemVaultClient, BulkMintRequest, BulkMintResponse } from './types';
+import { ClaimKeysResponse } from './claim-keys';
 declare class EmblemVaultSDK {
     private apiKey;
     private baseUrl;
@@ -49,6 +50,7 @@ declare class EmblemVaultSDK {
         mintResponse: any;
     }>;
     performClaimChain(web3: any, tokenId: string, serialNumber: any, callback?: any): Promise<any>;
+    requestClaimKeys(web3: any, tokenId: string, callback?: any): Promise<ClaimKeysResponse>;
     requestLocalMintSignature(web3: any, tokenId: string, callback?: any): Promise<any>;
     requestLocalClaimSignature(web3: any, tokenId: string, serialNumber: any, callback?: any): Promise<any>;
     requestRemoteMintSignature(web3: any, tokenId: string, signature: string, callback?: any): Promise<any>;
@@ -57,11 +59,14 @@ declare class EmblemVaultSDK {
     isV2Contract(metadata: any, chainId: number): boolean;
     requestBulkMintSignature(request: BulkMintRequest, callback?: any): Promise<BulkMintResponse>;
     performBulkMint(web3: any, nftAddress: string, bulkMintResponse: BulkMintResponse, callback?: any): Promise<any>;
+    /** @deprecated tor-us /sign is closed; use requestClaimKeys (v2 /claim-keys). */
     requestRemoteClaimToken(web3: any, tokenId: string, signature: string, callback?: any): Promise<any>;
     requestRemoteKey(tokenId: string, jwt: any, callback?: any): Promise<{
-        privateKey: any;
+        privateKey: {
+            privKey: any;
+        };
     }>;
-    decryptVaultKeys(tokenId: string, dkeys: any, callback?: any): Promise<any>;
+    decryptVaultKeys(tokenId: string, dkeys: any, callback?: any, vaultKeys?: any): Promise<any>;
     deriveSolanaKeys(phrase: string): {
         address: string;
         secretKey: string;

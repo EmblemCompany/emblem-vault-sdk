@@ -896,15 +896,31 @@ const mimeToExtensionMap = {
     "video/vnd.dlna.mpeg-tts": ".ts"
     // Add more mappings if needed
 };
+// Vault key from the Torus nodes for a claim JWT (from v2 /claim-keys), with
+// @toruslabs/torus.js 19 + fetch-node-details 17 on the legacy `mainnet` network.
+// The old positional retrieveShares API (torus.js 6) no longer works there.
+// Returns { privateKey: { privKey } } (64 hex, no 0x): the AES passphrase for
+// ciphertextV2, the shape decryptKeys() expects.
 function getTorusKeys(verifierId_1, idToken_1) {
     return __awaiter(this, arguments, void 0, function* (verifierId, idToken, cb = null) {
-        const FetchNodeDetails = require("@toruslabs/fetch-node-details").default;
-        const TorusUtils = require("@toruslabs/torus.js").default;
-        const fetchNodeDetails = new FetchNodeDetails();
-        const torus = new TorusUtils({ network: "mainnet", enableOneKey: true, clientId: TORUS_CLIENT_ID });
-        const { torusNodeEndpoints, torusIndexes } = yield fetchNodeDetails.getNodeDetails({ verifier: TORUS_VERIFIER, verifierId });
-        let privKey = yield torus.retrieveShares(torusNodeEndpoints, torusIndexes, TORUS_VERIFIER, { verifier_id: verifierId }, idToken);
-        return { privateKey: privKey };
+        const { Torus } = require("@toruslabs/torus.js");
+        const { NodeDetailManager } = require("@toruslabs/fetch-node-details");
+        const nodeDetailManager = new NodeDetailManager({ network: "mainnet" });
+        const torus = new Torus({ network: "mainnet", enableOneKey: true, clientId: TORUS_CLIENT_ID });
+        const { torusNodeEndpoints, torusIndexes, torusNodePub } = yield nodeDetailManager.getNodeDetails({ verifier: TORUS_VERIFIER, verifierId });
+        const result = yield torus.retrieveShares({
+            endpoints: torusNodeEndpoints,
+            indexes: torusIndexes,
+            verifier: TORUS_VERIFIER,
+            verifierParams: { verifier_id: verifierId },
+            idToken,
+            nodePubkeys: torusNodePub,
+            checkCommitment: true,
+        });
+        const privKey = (result.finalKeyData && result.finalKeyData.privKey) || (result.oAuthKeyData && result.oAuthKeyData.privKey);
+        if (!privKey)
+            throw new Error('Torus returned no key for this vault');
+        return { privateKey: { privKey } };
     });
 }
 function decryptKeys(vaultCiphertextV2, keys, addresses) {
