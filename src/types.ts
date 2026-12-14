@@ -223,7 +223,7 @@ export interface SdkContext {
     sigUrl: string;
     fetchMetadata: (tokenId: string, callback?: ProgressCallback) => Promise<MetaData>;
     requestRemoteKey: (tokenId: string, jwt: unknown, callback?: ProgressCallback) => Promise<unknown>;
-    decryptVaultKeys: (tokenId: string, dkeys: unknown, callback?: ProgressCallback) => Promise<ClaimResult>;
+    decryptVaultKeys: (tokenId: string, dkeys: unknown, callback?: ProgressCallback, vaultKeys?: unknown) => Promise<ClaimResult>;
 }
 
 export interface FillCreateVaultTemplateArgs {

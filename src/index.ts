@@ -13,6 +13,7 @@ import type {
     BulkMintRequest,
     BulkMintResponse,
 } from './types';
+import { requestClaimKeys, ClaimKeysResponse } from './claim-keys';
 import { NFT_DATA, checkContentType, decryptKeys, fetchData, generateTemplate, genericGuard, getHandlerContract, getLegacyContract, getQuoteContractObject, getSatsConnectAddress, getTorusKeys, metadataAllProjects, metadataObj2Arr, signPSBT, templateGuard } from './utils';
 import { generateTaprootAddressFromMnemonic, getPsbtTxnSize, deriveSolanaFromMnemonic } from './derive';
 import {
@@ -364,11 +365,20 @@ class EmblemVaultSDK {
         return {mintResponse}
     }
 
+    // Key release after the on-chain claim (step 2): signed single-use challenge ->
+    // v2 /claim-keys -> JWT + ciphertext -> key from the Torus nodes -> decrypt locally.
+    // serialNumber is unused now; kept for callers' signatures.
     async performClaimChain(web3: any, tokenId: string, serialNumber: any, callback: any = null) {
-        let sig = await this.requestLocalClaimSignature(web3, tokenId, serialNumber, callback)
-        let jwt = await this.requestRemoteClaimToken(web3, tokenId, sig, callback)
-        let dkeys = await this.requestRemoteKey(tokenId, jwt, callback)
-        return await this.decryptVaultKeys(tokenId, dkeys, callback)
+        const claimKeys = await this.requestClaimKeys(web3, tokenId, callback)
+        const dkeys = await this.requestRemoteKey(tokenId, claimKeys, callback)
+        return await this.decryptVaultKeys(tokenId, dkeys, callback, claimKeys)
+    }
+
+    async requestClaimKeys(web3: any, tokenId: string, callback: any = null): Promise<ClaimKeysResponse> {
+        const chainId = await web3.eth.getChainId();
+        const accounts = await web3.eth.getAccounts();
+        const sign = (message: string) => web3.eth.personal.sign(message, accounts[0], '');
+        return await requestClaimKeys(this.baseUrl, this.apiKey, tokenId, chainId, sign, callback)
     }
     
     async requestLocalMintSignature(web3: any, tokenId: string, callback: any = null) {
@@ -502,6 +512,7 @@ class EmblemVaultSDK {
         return mintResponse
     }
 
+    /** @deprecated tor-us /sign is closed; use requestClaimKeys (v2 /claim-keys). */
     async requestRemoteClaimToken(web3: any, tokenId: string, signature: string, callback: any = null) {
         if (callback) { callback('requesting Remote Claim token')}
         const chainId = await web3.eth.getChainId();
@@ -511,17 +522,19 @@ class EmblemVaultSDK {
         return remoteClaimResponse
     }
 
+    // `jwt`: the v2 /claim-keys response ({jwt}) or a legacy {token}.
     async requestRemoteKey(tokenId: string, jwt: any, callback: any = null) {
         if (callback) { callback('requesting Remote Key')}
-        let dkeys = await getTorusKeys(tokenId, jwt.token)
+        let dkeys = await getTorusKeys(tokenId, jwt.jwt || jwt.token)
         if (callback) { callback(`remote Key`, dkeys)}
         return dkeys
     }
 
-    async decryptVaultKeys(tokenId: string, dkeys: any, callback: any = null) {
+    // Metadata no longer carries ciphertextV2; pass the /claim-keys response as `vaultKeys`.
+    async decryptVaultKeys(tokenId: string, dkeys: any, callback: any = null, vaultKeys: any = null) {
         if (callback) { callback('decrypting Vault Keys')}
-        let metadata: any = await this.fetchMetadata(tokenId);
-        let ukeys = await decryptKeys(metadata.ciphertextV2, dkeys, metadata.addresses)
+        let source: any = vaultKeys && vaultKeys.ciphertextV2 ? vaultKeys : await this.fetchMetadata(tokenId);
+        let ukeys = await decryptKeys(source.ciphertextV2, dkeys, source.addresses)
         if (callback) { callback(`remote Key`, ukeys)}
         return ukeys
     }

@@ -30,7 +30,9 @@ export declare function getLegacyContract(web3: any): Promise<any>;
 export declare function checkContentType(url: string): Promise<unknown>;
 export declare const COIN_TO_NETWORK: any;
 export declare function getTorusKeys(verifierId: string, idToken: any, cb?: any): Promise<{
-    privateKey: any;
+    privateKey: {
+        privKey: any;
+    };
 }>;
 export declare function decryptKeys(vaultCiphertextV2: any, keys: any, addresses: any[]): Promise<any>;
 interface SatsConnectAddress {

@@ -49,6 +49,7 @@ exports.performBatchClaimEvm = performBatchClaimEvm;
 const constants_1 = require("./constants");
 const signing_messages_1 = require("./signing-messages");
 const vault_utils_1 = require("./vault-utils");
+const claim_keys_1 = require("./claim-keys");
 const utils_1 = require("./utils");
 const EVM_RPC_URLS = {
     1: 'https://eth.llamarpc.com',
@@ -102,18 +103,15 @@ function performClaimEvm(ctx, client, tokenId, chainId, metadata, claimIdentifie
                 }
             }
         }
-        callback === null || callback === void 0 ? void 0 : callback('Signing claim message...');
-        const claimMessage = (0, signing_messages_1.buildClaimMessage)(claimIdentifier, vaultIsV2);
-        const signature = yield wallet.signMessage(claimMessage);
-        callback === null || callback === void 0 ? void 0 : callback('Requesting claim token...');
-        const jwt = yield requestClaimToken(tokenId, signature, chainId);
+        // Key release: signed single-use challenge -> v2 /claim-keys (src/claim-keys.ts).
+        const claimKeys = yield (0, claim_keys_1.requestClaimKeys)(ctx.baseUrl, ctx.apiKey, tokenId, chainId, (m) => wallet.signMessage(m), callback);
         callback === null || callback === void 0 ? void 0 : callback('Requesting remote key...');
-        const decryptionKeys = yield ctx.requestRemoteKey(tokenId, jwt, callback);
+        const decryptionKeys = yield ctx.requestRemoteKey(tokenId, claimKeys, callback);
         if (!decryptionKeys) {
             throw new Error('Failed to get decryption key');
         }
         callback === null || callback === void 0 ? void 0 : callback('Decrypting vault keys...');
-        return yield ctx.decryptVaultKeys(tokenId, decryptionKeys, callback);
+        return yield ctx.decryptVaultKeys(tokenId, decryptionKeys, callback, claimKeys);
     });
 }
 function deleteVaultEvm(client, tokenId, chainId, callback) {
@@ -371,22 +369,5 @@ function submitUnvaultTransaction(wallet, remoteUnvaultSig, nftAddress, chainId,
         callback === null || callback === void 0 ? void 0 : callback('Waiting for unvault confirmation...', { txHash: tx.hash });
         yield tx.wait();
         return tx.hash;
-    });
-}
-function requestClaimToken(tokenId, signature, chainId) {
-    return __awaiter(this, void 0, void 0, function* () {
-        const response = yield fetch(`${constants_1.TORUS_SIGNER_API}/sign`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                chainid: chainId.toString(),
-            },
-            body: JSON.stringify({ signature, tokenId }),
-        });
-        const jwt = yield response.json();
-        if (!jwt || jwt.success === false) {
-            throw new Error((jwt === null || jwt === void 0 ? void 0 : jwt.debug) ? `Claim failed: ${JSON.stringify(jwt.debug)}` : 'Failed to get claim token');
-        }
-        return jwt;
     });
 }

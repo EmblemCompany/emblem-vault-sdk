@@ -13,12 +13,10 @@ import type {
 import {
     ZERO_ADDRESS,
     EMBLEM_API_2,
-    TORUS_SIGNER_API,
 } from './constants';
 
 import {
     buildMintMessage,
-    buildClaimMessage,
     buildUnvaultMessage,
     buildDeleteMessage,
 } from './signing-messages';
@@ -27,6 +25,8 @@ import {
     getHandlerContractAddress,
     getUnvaultingContractAddress,
 } from './vault-utils';
+
+import { requestClaimKeys } from './claim-keys';
 
 import { fetchData, parseBigIntValue } from './utils';
 
@@ -110,21 +110,17 @@ export async function performClaimEvm(
         }
     }
 
-    callback?.('Signing claim message...');
-    const claimMessage = buildClaimMessage(claimIdentifier, vaultIsV2);
-    const signature = await wallet.signMessage(claimMessage);
-
-    callback?.('Requesting claim token...');
-    const jwt = await requestClaimToken(tokenId, signature, chainId);
+    // Key release: signed single-use challenge -> v2 /claim-keys (src/claim-keys.ts).
+    const claimKeys = await requestClaimKeys(ctx.baseUrl, ctx.apiKey, tokenId, chainId, (m) => wallet.signMessage(m), callback);
 
     callback?.('Requesting remote key...');
-    const decryptionKeys = await ctx.requestRemoteKey(tokenId, jwt, callback);
+    const decryptionKeys = await ctx.requestRemoteKey(tokenId, claimKeys, callback);
     if (!decryptionKeys) {
         throw new Error('Failed to get decryption key');
     }
 
     callback?.('Decrypting vault keys...');
-    return await ctx.decryptVaultKeys(tokenId, decryptionKeys, callback);
+    return await ctx.decryptVaultKeys(tokenId, decryptionKeys, callback, claimKeys);
 }
 
 export async function deleteVaultEvm(
@@ -475,27 +471,3 @@ async function submitUnvaultTransaction(
     return tx.hash;
 }
 
-async function requestClaimToken(
-    tokenId: string,
-    signature: string,
-    chainId: number
-): Promise<{ token: string }> {
-    const response = await fetch(`${TORUS_SIGNER_API}/sign`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            chainid: chainId.toString(),
-        },
-        body: JSON.stringify({ signature, tokenId }),
-    });
-
-    const jwt = await response.json();
-
-    if (!jwt || jwt.success === false) {
-        throw new Error(
-            jwt?.debug ? `Claim failed: ${JSON.stringify(jwt.debug)}` : 'Failed to get claim token'
-        );
-    }
-
-    return jwt;
-}

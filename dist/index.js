@@ -43,12 +43,13 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 const bignumber_1 = require("@ethersproject/bignumber");
+const claim_keys_1 = require("./claim-keys");
 const utils_1 = require("./utils");
 const derive_1 = require("./derive");
 const constants_1 = require("./constants");
 const vault_utils_1 = require("./vault-utils");
 const evm_operations_1 = require("./evm-operations");
-const SDK_VERSION = '2.13.0';
+const SDK_VERSION = '2.14.0';
 class EmblemVaultSDK {
     constructor(apiKey, baseUrl, v3Url, sigUrl) {
         this.apiKey = apiKey;
@@ -402,12 +403,22 @@ class EmblemVaultSDK {
             return { mintResponse };
         });
     }
+    // Key release after the on-chain claim (step 2): signed single-use challenge ->
+    // v2 /claim-keys -> JWT + ciphertext -> key from the Torus nodes -> decrypt locally.
+    // serialNumber is unused now; kept for callers' signatures.
     performClaimChain(web3_1, tokenId_1, serialNumber_1) {
         return __awaiter(this, arguments, void 0, function* (web3, tokenId, serialNumber, callback = null) {
-            let sig = yield this.requestLocalClaimSignature(web3, tokenId, serialNumber, callback);
-            let jwt = yield this.requestRemoteClaimToken(web3, tokenId, sig, callback);
-            let dkeys = yield this.requestRemoteKey(tokenId, jwt, callback);
-            return yield this.decryptVaultKeys(tokenId, dkeys, callback);
+            const claimKeys = yield this.requestClaimKeys(web3, tokenId, callback);
+            const dkeys = yield this.requestRemoteKey(tokenId, claimKeys, callback);
+            return yield this.decryptVaultKeys(tokenId, dkeys, callback, claimKeys);
+        });
+    }
+    requestClaimKeys(web3_1, tokenId_1) {
+        return __awaiter(this, arguments, void 0, function* (web3, tokenId, callback = null) {
+            const chainId = yield web3.eth.getChainId();
+            const accounts = yield web3.eth.getAccounts();
+            const sign = (message) => web3.eth.personal.sign(message, accounts[0], '');
+            return yield (0, claim_keys_1.requestClaimKeys)(this.baseUrl, this.apiKey, tokenId, chainId, sign, callback);
         });
     }
     requestLocalMintSignature(web3_1, tokenId_1) {
@@ -565,6 +576,7 @@ class EmblemVaultSDK {
             return mintResponse;
         });
     }
+    /** @deprecated tor-us /sign is closed; use requestClaimKeys (v2 /claim-keys). */
     requestRemoteClaimToken(web3_1, tokenId_1, signature_1) {
         return __awaiter(this, arguments, void 0, function* (web3, tokenId, signature, callback = null) {
             if (callback) {
@@ -579,25 +591,27 @@ class EmblemVaultSDK {
             return remoteClaimResponse;
         });
     }
+    // `jwt`: the v2 /claim-keys response ({jwt}) or a legacy {token}.
     requestRemoteKey(tokenId_1, jwt_1) {
         return __awaiter(this, arguments, void 0, function* (tokenId, jwt, callback = null) {
             if (callback) {
                 callback('requesting Remote Key');
             }
-            let dkeys = yield (0, utils_1.getTorusKeys)(tokenId, jwt.token);
+            let dkeys = yield (0, utils_1.getTorusKeys)(tokenId, jwt.jwt || jwt.token);
             if (callback) {
                 callback(`remote Key`, dkeys);
             }
             return dkeys;
         });
     }
+    // Metadata no longer carries ciphertextV2; pass the /claim-keys response as `vaultKeys`.
     decryptVaultKeys(tokenId_1, dkeys_1) {
-        return __awaiter(this, arguments, void 0, function* (tokenId, dkeys, callback = null) {
+        return __awaiter(this, arguments, void 0, function* (tokenId, dkeys, callback = null, vaultKeys = null) {
             if (callback) {
                 callback('decrypting Vault Keys');
             }
-            let metadata = yield this.fetchMetadata(tokenId);
-            let ukeys = yield (0, utils_1.decryptKeys)(metadata.ciphertextV2, dkeys, metadata.addresses);
+            let source = vaultKeys && vaultKeys.ciphertextV2 ? vaultKeys : yield this.fetchMetadata(tokenId);
+            let ukeys = yield (0, utils_1.decryptKeys)(source.ciphertextV2, dkeys, source.addresses);
             if (callback) {
                 callback(`remote Key`, ukeys);
             }
