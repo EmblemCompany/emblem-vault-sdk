@@ -42,7 +42,7 @@ Bundled source is `NFT_DATA`; the `getRemote*` variants fetch the live equivalen
 |---|---|---|
 | `createCuratedVault` | `(template: any, callback?)` | `Promise<Vault>` |
 
-`Vault = { name, version, basePath, pubkey, addresses: Address[], ciphertextV2, targetContract, targetAsset, tokenId, to, network, live }`
+`Vault = { name, version, basePath, pubkey, addresses: Address[], ciphertextV2 (not in public metadata since 2.14.0; returned by /claim-keys), targetContract, targetAsset, tokenId, to, network, live }`
 `Address = { address, coin, path?, derivationPath? }` — deposit addresses are here.
 
 ## Stage 3 — Fund, validate, mint
@@ -80,9 +80,10 @@ No bulk-*create* method — create vaults in a loop (`createCuratedVault`); only
 | `performClaimChainWithClient` | `(client, tokenId, chainId?: number \| 'solana', callback?)` | `Promise<ClaimResult>` |
 | `performClaimChain` | `(web3, tokenId, serialNumber, callback?)` | `Promise<any>` (legacy) |
 | `requestLocalClaimSignature` | `(web3, tokenId, serialNumber, callback?)` | `Promise<any>` |
-| `requestRemoteClaimToken` | `(web3, tokenId, signature, callback?)` | `Promise<any>` |
-| `requestRemoteKey` | `(tokenId, jwt, callback?)` | `Promise<{ privateKey }>` |
-| `decryptVaultKeys` | `(tokenId, dkeys, callback?)` | `Promise<any>` |
+| `requestClaimKeys` (v2.14.0+) | `(web3, tokenId, callback?)` | `Promise<{ jwt, ciphertextV2, addresses, verifierId }>`: single-use challenge, then v2 `/claim-keys` |
+| `requestRemoteClaimToken` | `(web3, tokenId, signature, callback?)` | **Deprecated, endpoint closed.** Use `requestClaimKeys` (see `UPGRADING.md`) |
+| `requestRemoteKey` | `(tokenId, claimKeysOrJwt, callback?)` | `Promise<{ privateKey: { privKey } }>`: key from the Torus nodes (torus.js 19) |
+| `decryptVaultKeys` | `(tokenId, dkeys, callback?, claimKeys?)` | `Promise<any>`: pass the `/claim-keys` response; metadata no longer has `ciphertextV2` |
 | `performBurn` | `(web3, tokenId, callback?)` | `Promise<any>` |
 | `deleteVaultWithClient` | `(client, tokenId, chainId?, callback?)` | `Promise<boolean>` |
 | `sweepVaultUsingPhrase` | `(phrase, satsPerByte?, broadcast?)` | `Promise<unknown>` |
